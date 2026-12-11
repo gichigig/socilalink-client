@@ -5,7 +5,7 @@ SociLaLink Web Application Frontend — Next.js 16, React 19, Tailwind CSS, Live
 ## Overview
 SociLaLink is a premier dating, companion meetup, and creator discovery platform featuring:
 - **Encrypted 1-on-1 Calling**: Bespoke video & voice calls powered by LiveKit WebRTC.
-- **Public Live Events**: Schedule and host live video events with viewer chat. Live streams are not recorded or replayed.
+- **Public Live Events**: Start live video events immediately with viewer chat. Live streams are not recorded or replayed.
 - **Companion Dates & Escrow**: M-PESA Daraja STK Push, 6-digit mutual meeting verification, and automated dispute resolution.
 - **Live Location & Directions**: Real-time GPS moving tracking with OpenStreetMap and directional navigation.
 - **Privacy First**: Phone numbers and private details unlocked only on mutually confirmed dates.

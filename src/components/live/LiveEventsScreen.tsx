@@ -1,7 +1,7 @@
 'use client';
 
 import React, { FormEvent, useCallback, useEffect, useState } from 'react';
-import { CalendarClock, CalendarPlus, Clock3, Loader2, Radio, X } from 'lucide-react';
+import { Clock3, Loader2, Radio, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { LiveEventRoom, type LiveEventRoomSession } from './LiveEventRoom';
 import { LiveEventTicketPrompt } from './LiveEventTicketPrompt';
@@ -30,11 +30,6 @@ class LiveEventRequestError extends Error {
   }
 }
 
-function toLocalDateTimeInput(date: Date): string {
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return localDate.toISOString().slice(0, 16);
-}
-
 function formatEventDate(date: string): string {
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -50,15 +45,11 @@ export function LiveEventsScreen({ onRequestAuth }: { onRequestAuth: () => void 
   const [session, setSession] = useState<LiveEventRoomSession | null>(null);
   const [sessionKey, setSessionKey] = useState(0);
   const [ticketEvent, setTicketEvent] = useState<LiveEventSummary | null>(null);
-  const [isScheduleOpen, setIsScheduleOpen] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isPaidEvent, setIsPaidEvent] = useState(false);
-  const [ticketPriceKes, setTicketPriceKes] = useState(100);
-  const [freePreviewMinutes, setFreePreviewMinutes] = useState(0);
+  const [ticketPriceKes, setTicketPriceKes] = useState('');
+  const [freePreviewMinutes, setFreePreviewMinutes] = useState('');
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [minimumScheduledAt, setMinimumScheduledAt] = useState('');
-  const [scheduledAt, setScheduledAt] = useState(() => toLocalDateTimeInput(new Date(Date.now() + 60 * 60 * 1000)));
 
   const loadEvents = useCallback(async () => {
     try {
@@ -125,7 +116,7 @@ export function LiveEventsScreen({ onRequestAuth }: { onRequestAuth: () => void 
     };
   }, [loadEvents]);
 
-  const submitSchedule = async (event: FormEvent<HTMLFormElement>) => {
+  const submitLiveEvent = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!isAuthenticated) {
       onRequestAuth();
@@ -145,26 +136,30 @@ export function LiveEventsScreen({ onRequestAuth }: { onRequestAuth: () => void 
         },
         body: JSON.stringify({
           title,
-          description,
-          ticketPriceKes: isPaidEvent ? ticketPriceKes : 0,
-          freePreviewMinutes: isPaidEvent ? freePreviewMinutes : 0,
-          scheduledAt: new Date(scheduledAt).toISOString(),
+          ticketPriceKes: ticketPriceKes === '' ? 0 : Number(ticketPriceKes),
+          freePreviewMinutes: Number(freePreviewMinutes),
         }),
       });
       const result = await response.json();
       if (!response.ok || !result.success) {
-        throw new Error(result.error || 'Could not schedule live event');
+        throw new Error(result.error || 'Could not start live event');
       }
 
-      setIsScheduleOpen(false);
+      setSession({
+        event: result.data.event,
+        token: result.data.token,
+        serverUrl: result.data.url,
+        isHost: true,
+        access: result.data.access,
+      });
+      setSessionKey((key) => key + 1);
+      setIsCreateOpen(false);
       setTitle('');
-      setDescription('');
-      setIsPaidEvent(false);
-      setTicketPriceKes(100);
-      setFreePreviewMinutes(0);
+      setTicketPriceKes('');
+      setFreePreviewMinutes('');
       await loadEvents();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'Could not schedule live event');
+      setError(submitError instanceof Error ? submitError.message : 'Could not start live event');
     } finally {
       setIsSubmitting(false);
     }
@@ -265,7 +260,7 @@ export function LiveEventsScreen({ onRequestAuth }: { onRequestAuth: () => void 
               </div>
               <h2 className="text-2xl font-black text-white sm:text-3xl">Live events, together</h2>
               <p className="max-w-xl text-sm leading-relaxed text-slate-300">
-                Host a free or ticketed live video event. Paid events include a host-set free preview and one-time M-PESA access. Streams are never recorded.
+                Go live instantly with an optional ticket price and a free preview. Streams are never recorded.
               </p>
             </div>
             <button
@@ -274,13 +269,13 @@ export function LiveEventsScreen({ onRequestAuth }: { onRequestAuth: () => void 
                   onRequestAuth();
                   return;
                 }
-                setMinimumScheduledAt(toLocalDateTimeInput(new Date(Date.now() + 60_000)));
-                setIsScheduleOpen(true);
+                setError(null);
+                setIsCreateOpen(true);
               }}
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-rose-500 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-rose-950/30 transition hover:bg-rose-400"
             >
-              <CalendarPlus className="h-4 w-4" />
-              Schedule an event
+              <Radio className="h-4 w-4" />
+              Go live
             </button>
           </div>
         </section>
@@ -296,17 +291,17 @@ export function LiveEventsScreen({ onRequestAuth }: { onRequestAuth: () => void 
 
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-bold text-white">Now live & upcoming</h3>
-            <p className="mt-1 text-xs text-slate-400">Free events are public. Sign in to preview or buy access to paid events.</p>
+            <h3 className="text-lg font-bold text-white">Live events</h3>
+            <p className="mt-1 text-xs text-slate-400">Sign in to preview or buy access to ticketed events.</p>
           </div>
           {loading && <Loader2 className="h-5 w-5 animate-spin text-rose-300" />}
         </div>
 
         {!loading && events.length === 0 && (
           <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-5 py-10 text-center">
-            <CalendarClock className="mx-auto h-8 w-8 text-slate-500" />
+            <Radio className="mx-auto h-8 w-8 text-slate-500" />
             <h4 className="mt-3 font-semibold text-slate-200">No live events yet</h4>
-            <p className="mt-1 text-sm text-slate-400">Schedule one and invite the community to watch.</p>
+            <p className="mt-1 text-sm text-slate-400">Start one and invite the community to watch.</p>
           </div>
         )}
 
@@ -385,23 +380,23 @@ export function LiveEventsScreen({ onRequestAuth }: { onRequestAuth: () => void 
         </div>
       </div>
 
-      {isScheduleOpen && (
+      {isCreateOpen && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <form
-            onSubmit={(event) => void submitSchedule(event)}
-            className="w-full max-w-lg space-y-4 rounded-3xl border border-white/10 bg-[#10141f] p-5 shadow-2xl sm:p-6"
+            onSubmit={(event) => void submitLiveEvent(event)}
+            className="w-full max-w-md space-y-4 rounded-3xl border border-white/10 bg-[#10141f] p-5 shadow-2xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-lg font-bold text-white">Schedule a live event</h3>
-                <p className="mt-1 text-xs text-slate-400">Your event can be started by you at the scheduled time.</p>
+                <h3 className="text-lg font-bold text-white">Start a live event</h3>
+                <p className="mt-1 text-xs text-slate-400">Your event starts as soon as you submit.</p>
               </div>
-              <button type="button" onClick={() => setIsScheduleOpen(false)} aria-label="Close" className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white">
+              <button type="button" onClick={() => setIsCreateOpen(false)} aria-label="Close" className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white">
                 <X className="h-5 w-5" />
               </button>
             </div>
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-slate-300">Event title</span>
+              <span className="text-xs font-semibold text-slate-300">Caption</span>
               <input
                 autoFocus
                 required
@@ -410,96 +405,43 @@ export function LiveEventsScreen({ onRequestAuth }: { onRequestAuth: () => void 
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white outline-none focus:border-rose-400/60"
-                placeholder="What are you going live about?"
+                placeholder="What are you sharing?"
               />
             </label>
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-slate-300">Description <span className="font-normal text-slate-500">(optional)</span></span>
-              <textarea
-                maxLength={1000}
-                rows={3}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                className="w-full resize-none rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white outline-none focus:border-rose-400/60"
-                placeholder="Add a few details for viewers"
+              <span className="text-xs font-semibold text-slate-300">Ticket price (KES, optional)</span>
+              <input
+                type="number"
+                min={0}
+                max={150000}
+                step={1}
+                value={ticketPriceKes}
+                onChange={(event) => setTicketPriceKes(event.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white outline-none focus:border-rose-400/60"
+                placeholder="Leave blank for a free event"
               />
             </label>
-            <fieldset className="space-y-2">
-              <legend className="text-xs font-semibold text-slate-300">Entry</legend>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPaidEvent(false)}
-                  aria-pressed={!isPaidEvent}
-                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
-                    !isPaidEvent
-                      ? 'border-rose-400/50 bg-rose-500/10 text-rose-200'
-                      : 'border-white/10 text-slate-400 hover:bg-white/[0.04]'
-                  }`}
-                >
-                  Free event
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPaidEvent(true)}
-                  aria-pressed={isPaidEvent}
-                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
-                    isPaidEvent
-                      ? 'border-rose-400/50 bg-rose-500/10 text-rose-200'
-                      : 'border-white/10 text-slate-400 hover:bg-white/[0.04]'
-                  }`}
-                >
-                  Paid ticket
-                </button>
-              </div>
-            </fieldset>
-            {isPaidEvent && (
-              <>
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-slate-300">Ticket price (KES)</span>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    max={150000}
-                    step={1}
-                    value={ticketPriceKes}
-                    onChange={(event) => setTicketPriceKes(Number(event.target.value))}
-                    className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white outline-none focus:border-rose-400/60"
-                  />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-slate-300">Free preview per viewer (minutes)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={60}
-                    step={1}
-                    value={freePreviewMinutes}
-                    onChange={(event) => setFreePreviewMinutes(Number(event.target.value))}
-                    className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white outline-none focus:border-rose-400/60"
-                  />
-                  <span className="block text-[10px] text-slate-500">Choose 0–60 minutes. After the preview, viewers pay once to watch the rest of the event. You receive 60% of ticket sales in your wallet.</span>
-                </label>
-              </>
-            )}
             <label className="block space-y-1.5">
-              <span className="text-xs font-semibold text-slate-300">Scheduled time</span>
+              <span className="text-xs font-semibold text-slate-300">Free preview (minutes)</span>
               <input
                 required
-                type="datetime-local"
-                min={minimumScheduledAt}
-                value={scheduledAt}
-                onChange={(event) => setScheduledAt(event.target.value)}
+                type="number"
+                min={1}
+                max={60}
+                step={1}
+                value={freePreviewMinutes}
+                onChange={(event) => setFreePreviewMinutes(event.target.value)}
                 className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm text-white outline-none focus:border-rose-400/60"
+                placeholder="1-60"
               />
+              <span className="block text-[10px] text-slate-500">Required. For ticketed events, viewers pay after this free preview.</span>
             </label>
             <p className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs leading-relaxed text-slate-400">
-              Events appear in the public listing, are never recorded, and their chat is cleared when the event ends.
+              Live streams are not recorded, and chat is cleared when the event ends.
             </p>
             {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
             <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={() => setIsScheduleOpen(false)} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/[0.06]">
+              <button type="button" onClick={() => setIsCreateOpen(false)} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/[0.06]">
                 Cancel
               </button>
               <button
@@ -508,7 +450,7 @@ export function LiveEventsScreen({ onRequestAuth }: { onRequestAuth: () => void 
                 className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Schedule event
+                Start live
               </button>
             </div>
           </form>
