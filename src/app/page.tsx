@@ -112,7 +112,7 @@ export default function Home() {
   } = useAuth();
   const { socket } = useSocket();
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null);
-  const [activeTab, setActiveTab] = useState<TabType>('discover');
+  const [activeTab, setActiveTab] = useState<TabType>('feed');
   const [isLiveCreateOpen, setIsLiveCreateOpen] = useState(false);
   const [isChatActive, setIsChatActive] = useState(false);
   const [isTopHeaderVisible, setIsTopHeaderVisible] = useState(true);
@@ -308,8 +308,8 @@ export default function Home() {
 
   // Navigation Items Config
   const NAV_ITEMS: { id: TabType; label: string; icon: any; badge?: string }[] = [
-    { id: 'discover', label: 'Discover & Match', icon: Heart },
     { id: 'feed', label: 'Moments Feed', icon: Flame, badge: 'Hot' },
+    { id: 'discover', label: 'Discover & Match', icon: Heart },
     {
       id: 'messages',
       label: 'Conversations',
@@ -601,7 +601,13 @@ export default function Home() {
           </div>
 
           {/* MAIN BODY CONTENT VIEW */}
-          <main className="flex-1 min-h-0 flex flex-col overflow-hidden py-0">
+          <main
+            className={`flex-1 min-h-0 flex flex-col overflow-hidden pt-0 ${
+              activeTab === 'messages' && isChatActive
+                ? 'pb-0'
+                : 'pb-[calc(4rem_+_env(safe-area-inset-bottom,12px))] lg:pb-0'
+            }`}
+          >
             {/* 1. DISCOVER TAB */}
             {activeTab === 'discover' && (
               <DiscoverScreen
@@ -887,7 +893,7 @@ export default function Home() {
 
           {/* MOBILE FLOATING GLASS BOTTOM NAVIGATION DOCK (< lg only) */}
           {!(activeTab === 'messages' && isChatActive) && (
-            <nav className="lg:hidden shrink-0 pt-2 pb-safe px-1 border-t border-white/[0.08] flex items-center justify-around text-slate-400 z-30 bg-[#0C101A]/95 backdrop-blur-2xl">
+            <nav className="absolute inset-x-0 bottom-0 lg:hidden pt-2 pb-safe px-1 border-t border-white/[0.08] flex items-center justify-around text-slate-400 z-30 bg-[#0C101A]/95 backdrop-blur-2xl">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
