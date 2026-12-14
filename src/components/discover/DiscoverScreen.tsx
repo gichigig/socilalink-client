@@ -46,7 +46,6 @@ export interface CandidateCard {
   age: number;
   gender: string;
   bio?: string | null;
-  avatarUrl: string | null;
   locationCity: string | null;
   locationCountry: string | null;
   latitude?: number | null;
@@ -91,7 +90,6 @@ const PREVIEW_CANDIDATES: CandidateCard[] = [
     favoriteSpot: 'Sarit Rooftop, Westlands',
     availabilitySlot: 'Free Tonight • Westlands',
     companionRateKes: 4500,
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900',
     locationCity: 'Westlands, Nairobi',
     locationCountry: 'Kenya',
     latitude: -1.2675,
@@ -116,7 +114,6 @@ const PREVIEW_CANDIDATES: CandidateCard[] = [
     favoriteSpot: 'Sierra Brasserie, Yaya',
     availabilitySlot: 'Active Now • Kilimani',
     companionRateKes: 5000,
-    avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=900',
     locationCity: 'Kilimani, Nairobi',
     locationCountry: 'Kenya',
     latitude: -1.2917,
@@ -148,7 +145,6 @@ const PREVIEW_CANDIDATES: CandidateCard[] = [
     favoriteSpot: 'Brew Bistro, Ngong Rd',
     availabilitySlot: 'Available Tonight',
     companionRateKes: 4000,
-    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=900',
     locationCity: 'Lavington, Nairobi',
     locationCountry: 'Kenya',
     latitude: -1.2806,
@@ -172,7 +168,6 @@ const PREVIEW_CANDIDATES: CandidateCard[] = [
     favoriteSpot: 'Pallet Cafe, Karen',
     availabilitySlot: 'Free This Weekend',
     companionRateKes: 3500,
-    avatarUrl: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=900',
     locationCity: 'Karen, Nairobi',
     locationCountry: 'Kenya',
     latitude: -1.3211,
@@ -195,7 +190,6 @@ const PREVIEW_CANDIDATES: CandidateCard[] = [
     favoriteSpot: 'Java House, Westside Mall, Nakuru',
     availabilitySlot: 'Free Tonight • Nakuru',
     companionRateKes: 3500,
-    avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=900',
     locationCity: 'Milimani, Nakuru',
     locationCountry: 'Kenya',
     latitude: -0.3031,
@@ -218,7 +212,6 @@ const PREVIEW_CANDIDATES: CandidateCard[] = [
     favoriteSpot: 'Tamarind Dhow, Mombasa',
     availabilitySlot: 'Active Now • Mombasa',
     companionRateKes: 4500,
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900',
     locationCity: 'Nyali, Mombasa',
     locationCountry: 'Kenya',
     latitude: -4.0435,
@@ -1096,12 +1089,13 @@ export function DiscoverScreen({
           </div>
         ) : (
           filteredCandidates.map((candidate) => {
-            const allPhotos = [
-              ...(candidate.avatarUrl ? [candidate.avatarUrl] : []),
-              ...candidate.photos.map((p) => p.photoUrl),
-            ];
+            const allPhotos = candidate.photos.map((photo) => photo.photoUrl);
+            const primaryPhoto =
+              candidate.photos.find((photo) => photo.isPrimary)?.photoUrl ||
+              candidate.photos[0]?.photoUrl ||
+              null;
             const currentPhotoIdx = candidatePhotoIndices[candidate.userId] || 0;
-            const activePhoto = allPhotos[currentPhotoIdx] || candidate.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900';
+            const activePhoto = allPhotos[currentPhotoIdx] || null;
             const isLiked = likedUserIds.has(candidate.userId);
             const isSaved = savedUserIds.has(candidate.userId);
 
@@ -1118,11 +1112,13 @@ export function DiscoverScreen({
                     title={`View ${candidate.displayName}'s profile & photos`}
                   >
                     <div className="relative w-11 h-11 rounded-full overflow-hidden border-2 border-rose-500/50 shadow-md group-hover:border-rose-400 transition">
-                      <img
-                        src={candidate.avatarUrl || activePhoto}
-                        alt={candidate.displayName}
-                        className="w-full h-full object-cover"
-                      />
+                      {primaryPhoto ? (
+                        <img src={primaryPhoto} alt={candidate.displayName} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-slate-800 text-sm font-bold text-slate-300">
+                          {candidate.displayName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -1195,11 +1191,17 @@ export function DiscoverScreen({
                   onDoubleClick={() => handleToggleLike(candidate)}
                   className="relative w-full aspect-[4/5] bg-slate-950 overflow-hidden cursor-pointer group"
                 >
-                  <img
-                    src={activePhoto}
-                    alt={candidate.displayName}
-                    className="w-full h-full object-cover object-top transition duration-300 group-hover:scale-[1.01]"
-                  />
+                  {activePhoto ? (
+                    <img
+                      src={activePhoto}
+                      alt={candidate.displayName}
+                      className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-[1.01]"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 text-5xl font-black text-slate-500">
+                      {candidate.displayName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
 
                   {/* Multi-photo Navigation Indicator */}
                   {allPhotos.length > 1 && (

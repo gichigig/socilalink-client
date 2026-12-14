@@ -16,6 +16,7 @@ export interface UserProfile {
   longitude?: number | null;
   isVerified: boolean;
   dobConfirmed?: boolean;
+  photoSetupComplete?: boolean;
   profileCompleteness: number;
   discoveryVisible: boolean;
   companionRateKes?: number | null;

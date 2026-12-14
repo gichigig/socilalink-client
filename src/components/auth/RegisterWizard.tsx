@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { SociLinkLogo } from '../ui/SociLinkLogo';
 import {
   ArrowLeft,
@@ -13,14 +13,11 @@ import {
   EyeOff,
   AlertCircle,
   Loader2,
-  CheckCircle2,
   MapPin,
-  Camera,
-  UploadCloud,
   Sparkles,
   Heart,
 } from 'lucide-react';
-import { uploadMediaFile } from '@/utils/upload';
+import { ProfilePhotoSetup } from './ProfilePhotoSetup';
 
 interface RegisterWizardProps {
   onBack: () => void;
@@ -54,50 +51,6 @@ export function RegisterWizard({ onBack, onLoginClick, onSuccess }: RegisterWiza
   const [interestedInGenders, setInterestedInGenders] = useState<'FEMALE' | 'MALE' | 'ALL'>('ALL');
   const [selectedInterests, setSelectedInterests] = useState<string[]>(['Travel', 'Music', 'Photography']);
   const [companionRateKes, setCompanionRateKes] = useState<number | null>(null);
-
-  // Step 4: Photo
-  const [avatarUrl, setAvatarUrl] = useState(
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80'
-  );
-  const [avatarUploading, setAvatarUploading] = useState(false);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-
-  const STARTER_AVATARS = [
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=500&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=500&auto=format&fit=crop&q=80',
-  ];
-
-  const handleAvatarFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      setErrorMessage('Please select a valid image file');
-      return;
-    }
-
-    setAvatarUploading(true);
-    setErrorMessage('');
-
-    // Instant local preview
-    const localUrl = URL.createObjectURL(file);
-    setAvatarUrl(localUrl);
-
-    try {
-      const uploadRes = await uploadMediaFile(file, 'avatars');
-      if (uploadRes.success && uploadRes.publicUrl) {
-        setAvatarUrl(uploadRes.publicUrl);
-      } else {
-        setErrorMessage(uploadRes.error || 'Failed to upload photo from device');
-      }
-    } catch {
-      setErrorMessage('Error uploading photo from device');
-    } finally {
-      setAvatarUploading(false);
-    }
-  };
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -231,26 +184,32 @@ export function RegisterWizard({ onBack, onLoginClick, onSuccess }: RegisterWiza
   };
 
   // Handle Step 3 & 4 Completion
-  const handleCompleteProfile = async () => {
+  const handleCompleteProfile = async (photoUrls: string[]) => {
+    if (photoUrls.length < 2) {
+      setErrorMessage('Add at least 2 photos before completing your account.');
+      return;
+    }
+
     setLoading(true);
     setErrorMessage('');
 
     try {
-      // Update profile with bio, city, companion rate, and gender dating preference
-      await fetch('/api/v1/profiles/me', {
+      const profileResponse = await fetch('/api/v1/profiles/me', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           bio: bio || 'Excited to connect on SociLaLink!',
           locationCity,
-          avatarUrl,
           companionRateKes,
           interestedInGenders,
         }),
       });
+      const profileResult = await profileResponse.json();
+      if (!profileResponse.ok || !profileResult.success) {
+        throw new Error(profileResult.error || 'Failed to save profile details.');
+      }
 
-      // Update preferences with interests
-      await fetch('/api/v1/profiles/preferences', {
+      const preferencesResponse = await fetch('/api/v1/profiles/preferences', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -258,19 +217,39 @@ export function RegisterWizard({ onBack, onLoginClick, onSuccess }: RegisterWiza
           relationshipIntentions: selectedInterests.join(', '),
         }),
       });
+      const preferencesResult = await preferencesResponse.json();
+      if (!preferencesResponse.ok || !preferencesResult.success) {
+        throw new Error(preferencesResult.error || 'Failed to save your preferences.');
+      }
+
+      const photosResponse = await fetch('/api/v1/profiles/photos/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ photos: photoUrls }),
+      });
+      const photosResult = await photosResponse.json();
+      if (!photosResponse.ok || !photosResult.success) {
+        throw new Error(photosResult.error || 'Failed to save your profile photos.');
+      }
 
       onSuccess({
         ...registeredUser,
         profile: {
           displayName,
-          avatarUrl,
+          avatarUrl: photoUrls[0] ?? null,
           bio,
           locationCity,
+          photos: photosResult.data?.photos ?? photoUrls.map((photoUrl, orderIndex) => ({
+            id: `setup-${orderIndex}`,
+            photoUrl,
+            isPrimary: orderIndex === 0,
+            orderIndex,
+          })),
+          photoSetupComplete: true,
         },
       });
-    } catch {
-      setErrorMessage('Failed to save profile. Completing registration anyway.');
-      onSuccess(registeredUser);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to save profile. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -710,88 +689,12 @@ export function RegisterWizard({ onBack, onLoginClick, onSuccess }: RegisterWiza
           </div>
         )}
 
-        {/* STEP 4: Profile Picture */}
+        {/* STEP 4: Gallery Photos */}
         {step === 4 && (
-          <div className="text-center py-2">
-            <h2 className="text-xl font-bold tracking-tight text-white">Profile Photo</h2>
-
-            <input
-              type="file"
-              ref={avatarInputRef}
-              accept="image/*"
-              onChange={handleAvatarFileSelected}
-              className="hidden"
-            />
-
-            <div
-              onClick={() => !avatarUploading && avatarInputRef.current?.click()}
-              className="my-5 relative w-36 h-36 mx-auto rounded-3xl overflow-hidden border-2 border-[#F43F5E] shadow-[0_0_25px_rgba(244,63,94,0.35)] cursor-pointer group bg-gray-900"
-            >
-              <img src={avatarUrl} alt="Avatar Preview" className="w-full h-full object-cover" />
-              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 text-white">
-                <Camera className="w-7 h-7" />
-                <span className="text-[11px] font-semibold">Change</span>
-              </div>
-              {avatarUploading && (
-                <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center gap-1.5 text-white">
-                  <Loader2 className="w-7 h-7 text-[#F43F5E] animate-spin" />
-                  <span className="text-[10px]">Uploading...</span>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              disabled={avatarUploading}
-              onClick={() => avatarInputRef.current?.click()}
-              className="mb-4 inline-flex items-center gap-2 py-2 px-4 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-white border border-gray-700 transition cursor-pointer active:scale-95 disabled:opacity-50"
-            >
-              {avatarUploading ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#F43F5E]" />
-              ) : (
-                <UploadCloud className="w-4 h-4 text-[#F43F5E]" />
-              )}
-              <span>{avatarUploading ? 'Uploading...' : 'Choose from device'}</span>
-            </button>
-
-            {/* Quick Starter Avatars */}
-            <div className="mb-5 pt-3 border-t border-gray-800/80">
-              <span className="text-[10px] text-gray-500 block mb-2">Or choose an avatar</span>
-              <div className="flex justify-center gap-2.5">
-                {STARTER_AVATARS.map((url, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setAvatarUrl(url)}
-                    className={`w-10 h-10 rounded-full overflow-hidden border-2 transition cursor-pointer ${
-                      avatarUrl === url ? 'border-[#F43F5E] scale-110 shadow-sm shadow-[#F43F5E]' : 'border-gray-700 opacity-60'
-                    }`}
-                  >
-                    <img src={url} alt={`Avatar ${i}`} className="w-full h-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleCompleteProfile}
-              disabled={loading || avatarUploading}
-              className="w-full py-3.5 px-6 rounded-full font-semibold text-xs tracking-wide gradient-pink shadow-[0_6px_20px_rgba(225,29,72,0.35)] hover:shadow-[0_8px_25px_rgba(225,29,72,0.5)] active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Complete Setup</span>
-                </>
-              )}
-            </button>
-          </div>
+          <ProfilePhotoSetup
+            onComplete={handleCompleteProfile}
+            isSaving={loading}
+          />
         )}
       </div>
 

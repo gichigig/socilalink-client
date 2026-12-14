@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/context/SocketContext';
 import { LoginModal } from '@/components/auth/LoginModal';
 import { RegisterWizard } from '@/components/auth/RegisterWizard';
+import { ProfilePhotoSetup } from '@/components/auth/ProfilePhotoSetup';
 import { ProfileEditorModal } from '@/components/profile/ProfileEditorModal';
 import { UserProfileModal } from '@/components/profile/UserProfileModal';
 import { AgeVerificationModal } from '@/components/auth/AgeVerificationModal';
@@ -15,19 +16,16 @@ import { FeedScreen } from '@/components/feed/FeedScreen';
 import { MessagesScreen } from '@/components/messages/MessagesScreen';
 import { DatesScreen } from '@/components/dates/DatesScreen';
 import { WalletScreen } from '@/components/wallet/WalletScreen';
-import { LiveEventsScreen } from '@/components/live/LiveEventsScreen';
+import { LiveEventsScreen, type LiveEventDatePartner } from '@/components/live/LiveEventsScreen';
 import { AdminDashboardModal } from '@/components/admin/AdminDashboardModal';
 import { SociLinkLogo as SociLaLinkLogo } from '@/components/ui/SociLinkLogo';
 import {
   LogOut,
-  CheckCircle,
   ShieldCheck,
   ShieldAlert,
   Sparkles,
   MapPin,
   Calendar,
-  Lock,
-  Database,
   Heart,
   MessageCircle,
   Flame,
@@ -44,10 +42,9 @@ import {
   Bell,
   Search,
   X,
-  Radio,
 } from 'lucide-react';
 
-type TabType = 'discover' | 'feed' | 'live' | 'messages' | 'dates' | 'profile' | 'wallet';
+type TabType = 'discover' | 'feed' | 'messages' | 'dates' | 'profile' | 'wallet';
 
 function GuestTabCard({
   icon: Icon,
@@ -116,6 +113,7 @@ export default function Home() {
   const { socket } = useSocket();
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null);
   const [activeTab, setActiveTab] = useState<TabType>('discover');
+  const [isLiveCreateOpen, setIsLiveCreateOpen] = useState(false);
   const [isChatActive, setIsChatActive] = useState(false);
   const [isTopHeaderVisible, setIsTopHeaderVisible] = useState(true);
   const lastScrollTopRef = useRef(0);
@@ -190,10 +188,23 @@ export default function Home() {
   // Restore active tab from local cache on mount so user stays on same tab on refresh
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const savedTab = localStorage.getItem('socilalink_active_tab') as TabType | null;
+      if (new URLSearchParams(window.location.search).has('liveEventId')) {
+        setActiveTab('feed');
+        return;
+      }
+
+      const savedTab = localStorage.getItem('socilalink_active_tab');
+      if (savedTab === 'live') {
+        setActiveTab('feed');
+        return;
+      }
       if (
-        savedTab &&
-        ['discover', 'feed', 'live', 'messages', 'dates', 'profile', 'wallet'].includes(savedTab)
+        savedTab === 'discover' ||
+        savedTab === 'feed' ||
+        savedTab === 'messages' ||
+        savedTab === 'dates' ||
+        savedTab === 'profile' ||
+        savedTab === 'wallet'
       ) {
         setActiveTab(savedTab);
       }
@@ -215,6 +226,30 @@ export default function Home() {
   const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [photoSetupSaving, setPhotoSetupSaving] = useState(false);
+  const [photoSetupError, setPhotoSetupError] = useState('');
+
+  const handleRequiredPhotoSetup = async (photoUrls: string[]) => {
+    setPhotoSetupSaving(true);
+    setPhotoSetupError('');
+    try {
+      const response = await fetch('/api/v1/profiles/photos/setup', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ photos: photoUrls }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || 'Failed to save your profile photos.');
+      }
+      await refreshUser();
+    } catch (error) {
+      setPhotoSetupError(error instanceof Error ? error.message : 'Failed to save your profile photos.');
+    } finally {
+      setPhotoSetupSaving(false);
+    }
+  };
 
   // Handle OAuth redirect query parameters
   useEffect(() => {
@@ -275,7 +310,6 @@ export default function Home() {
   const NAV_ITEMS: { id: TabType; label: string; icon: any; badge?: string }[] = [
     { id: 'discover', label: 'Discover & Match', icon: Heart },
     { id: 'feed', label: 'Moments Feed', icon: Flame, badge: 'Hot' },
-    { id: 'live', label: 'Live Events', icon: Radio },
     {
       id: 'messages',
       label: 'Conversations',
@@ -324,12 +358,7 @@ export default function Home() {
               <div className="cursor-pointer" onClick={() => setActiveTab('discover')}>
                 <SociLaLinkLogo size="md" showText={true} />
               </div>
-              {isAuthenticated ? (
-                <span className="text-[10px] font-mono tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Live
-                </span>
-              ) : (
+              {!isAuthenticated && (
                 <span className="text-[10px] font-mono tracking-wider px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/25">
                   Guest
                 </span>
@@ -359,16 +388,13 @@ export default function Home() {
                 </div>
 
                 {/* Quick Wallet Balance Pill */}
-                <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between text-xs">
+                <div className="pt-2 border-t border-white/[0.06] flex items-center text-xs">
                   <div className="flex items-center gap-1.5 text-slate-300">
                     <WalletIcon className="w-3.5 h-3.5 text-emerald-400" />
                     <span className="font-mono font-bold text-emerald-400">
                       KES {(user.wallet?.balanceKes || 0).toLocaleString()}
                     </span>
                   </div>
-                  <span className="text-[10px] text-emerald-400 font-mono font-bold">
-                    M-PESA Active
-                  </span>
                 </div>
               </div>
             ) : (
@@ -440,7 +466,7 @@ export default function Home() {
             </nav>
           </div>
 
-          {/* Bottom Sidebar Badges & Admin Access */}
+          {/* Bottom Sidebar Admin Access */}
           <div className="pt-4 border-t border-white/[0.08] space-y-3">
             {isAuthenticated && (user?.role === 'ADMIN' || user?.role === 'MODERATOR') && (
               <button
@@ -451,18 +477,6 @@ export default function Home() {
                 <span>Admin Moderation</span>
               </button>
             )}
-
-            {/* Trust Seals */}
-            <div className="flex items-center justify-between text-[10px] text-slate-500 px-1 font-mono">
-              <span className="flex items-center gap-1">
-                <Lock className="w-3 h-3 text-emerald-500" />
-                <span>Argon2id Encrypted</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <Shield className="w-3 h-3 text-rose-500" />
-                <span>M-PESA Escrow</span>
-              </span>
-            </div>
 
             {/* Legal Documents */}
             <div className="flex items-center justify-center gap-2 text-[10px] text-slate-500 pt-0.5">
@@ -566,7 +580,6 @@ export default function Home() {
               <h1 className="text-base font-black text-white tracking-tight flex items-center gap-2">
                 {activeTab === 'discover' && <span>Dating Discovery</span>}
                 {activeTab === 'feed' && <span>Moments Feed</span>}
-                {activeTab === 'live' && <span>Live Events</span>}
                 {activeTab === 'messages' && <span>Private Conversations</span>}
                 {activeTab === 'dates' && <span>Companion Dates & Escrow</span>}
                 {activeTab === 'wallet' && <span>Financial Ledger & M-PESA</span>}
@@ -581,7 +594,6 @@ export default function Home() {
               <span className="text-xs text-slate-400 font-medium">
                 {activeTab === 'discover' && 'Browse profiles • Tap to text instantly'}
                 {activeTab === 'feed' && 'Explore moments from verified creators'}
-                {activeTab === 'live' && 'Public live video events'}
                 {activeTab === 'dates' && 'Escrow funds unlocked via 6-digit code'}
                 {activeTab === 'wallet' && 'Instant Safaricom Daraja STK Push'}
               </span>
@@ -619,12 +631,22 @@ export default function Home() {
                 <FeedScreen
                   onRequestAuth={() => setAuthModal('register')}
                   onOpenProfile={(id) => setViewingProfileUserId(id)}
+                  onCreateLive={() => setIsLiveCreateOpen(true)}
+                  topContent={
+                    <LiveEventsScreen
+                      embedded
+                      isCreateOpen={isLiveCreateOpen}
+                      onCreateOpenChange={setIsLiveCreateOpen}
+                      onRequestAuth={() => setAuthModal('register')}
+                      onOpenProfile={(id) => setViewingProfileUserId(id)}
+                      onBookDate={(partner: LiveEventDatePartner) => {
+                        setDateModalPartner(partner);
+                        setIsDateInviteModalOpen(true);
+                      }}
+                    />
+                  }
                 />
               </div>
-            )}
-
-            {activeTab === 'live' && (
-              <LiveEventsScreen onRequestAuth={() => setAuthModal('register')} />
             )}
 
             {/* 3. MESSAGES TAB */}
@@ -708,13 +730,8 @@ export default function Home() {
                 <div className="w-full max-w-xl mx-auto space-y-4 animate-fade-in overflow-y-auto flex-1 min-h-0 pb-12 pr-0.5 no-scrollbar">
                   {/* Profile Hero Card */}
                   <div className="p-6 rounded-[28px] glass-card text-center relative overflow-hidden border border-white/10 shadow-xl">
-                    <div className="absolute top-4 right-4 flex items-center gap-1.5 py-0.5 px-2.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
-                      <CheckCircle className="w-3.5 h-3.5" />
-                      <span>Live Account</span>
-                    </div>
-
                     {/* Avatar */}
-                    <div className="relative w-28 h-28 mx-auto rounded-3xl overflow-hidden border-2 border-rose-500 shadow-xl shadow-rose-500/30 mt-2 mb-3">
+                    <div className="relative w-28 h-28 mx-auto rounded-3xl overflow-hidden border-2 border-rose-500 shadow-xl shadow-rose-500/30 mb-3">
                       <img
                         src={
                           user.profile?.avatarUrl ||
@@ -831,32 +848,6 @@ export default function Home() {
                     </button>
                   </div>
 
-                  {/* System Verification Badges */}
-                  <div className="p-4 rounded-2xl glass-card border border-white/10 text-xs space-y-2">
-                    <div className="flex items-center gap-2 text-rose-400 font-bold text-xs uppercase tracking-wider">
-                      <Sparkles className="w-4 h-4" />
-                      <span>Active Member Capabilities</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
-                      <div className="flex items-center gap-1.5 text-emerald-400">
-                        <Database className="w-3.5 h-3.5" />
-                        <span>Verified Profile</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-emerald-400">
-                        <Lock className="w-3.5 h-3.5" />
-                        <span>Argon2id Session</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-emerald-400">
-                        <Heart className="w-3.5 h-3.5" />
-                        <span>Matching Active</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-emerald-400">
-                        <CheckCircle className="w-3.5 h-3.5" />
-                        <span>M-PESA Escrow Active</span>
-                      </div>
-                    </div>
-                  </div>
-
                   {/* Mobile Admin Moderation Console */}
                   {isAuthenticated && (user?.role === 'ADMIN' || user?.role === 'MODERATOR') && (
                     <button
@@ -909,8 +900,6 @@ export default function Home() {
                     ? 'Chats'
                     : item.id === 'dates'
                     ? 'Dates'
-                    : item.id === 'live'
-                    ? 'Live'
                     : item.id === 'wallet'
                     ? 'Wallet'
                     : 'Profile';
@@ -1099,12 +1088,24 @@ export default function Home() {
         />
 
         {/* Mandatory Age Verification & Profile Onboarding Modal for Google / Unconfirmed Users */}
-        {isAuthenticated && user?.profile && user.profile.dobConfirmed === false && (
+        {isAuthenticated && user?.profile?.photoSetupComplete !== false && user?.profile && user.profile.dobConfirmed === false && (
           <AgeVerificationModal
             onSuccess={() => refreshUser()}
             confirmAge={confirmAge}
             initialUsername={user?.username || ''}
           />
+        )}
+
+        {isAuthenticated && user?.profile?.photoSetupComplete === false && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3 backdrop-blur-xl">
+            <div className="max-h-[94dvh] w-full max-w-sm overflow-y-auto rounded-3xl border border-white/10 bg-[#0B0E14] p-5 text-white shadow-2xl sm:p-6">
+              <ProfilePhotoSetup
+                onComplete={handleRequiredPhotoSetup}
+                isSaving={photoSetupSaving}
+                errorMessage={photoSetupError}
+              />
+            </div>
+          </div>
         )}
 
         {/* Authentication Dialog Modal */}

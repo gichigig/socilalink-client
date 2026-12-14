@@ -34,6 +34,7 @@ import {
   RotateCcw,
   Play,
   Film,
+  Radio,
 } from 'lucide-react';
 import { formatDuration, formatRemainingTime, formatVideoDuration } from '@/utils/duration';
 
@@ -72,6 +73,8 @@ interface FeedPost {
 interface FeedScreenProps {
   onRequestAuth?: () => void;
   onOpenProfile?: (userId: string) => void;
+  onCreateLive?: () => void;
+  topContent?: React.ReactNode;
 }
 
 const PREVIEW_POSTS: FeedPost[] = [
@@ -160,7 +163,7 @@ const PREVIEW_POSTS: FeedPost[] = [
   },
 ];
 
-export function FeedScreen({ onRequestAuth, onOpenProfile }: FeedScreenProps) {
+export function FeedScreen({ onRequestAuth, onOpenProfile, onCreateLive, topContent }: FeedScreenProps) {
   const { user, refreshUser, unreadMessagesCount } = useAuth();
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -185,6 +188,7 @@ export function FeedScreen({ onRequestAuth, onOpenProfile }: FeedScreenProps) {
 
   // Modals & Drawers
   const [isCreatePostOpen, setIsCreatePostOpen] = useState(false);
+  const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
   const [commentsDrawerPostId, setCommentsDrawerPostId] = useState<string | null>(null);
   const [suggestNoteTarget, setSuggestNoteTarget] = useState<{
     isOpen: boolean;
@@ -518,15 +522,10 @@ export function FeedScreen({ onRequestAuth, onOpenProfile }: FeedScreenProps) {
     try {
       const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
       const genderPref = user?.preferences?.interestedInGenders;
-      const genderParam =
-        genderPref && genderPref !== 'ALL'
-          ? `&gender=${encodeURIComponent(genderPref)}`
-          : '';
-
-      const url =
-        isLoadMore && nextCursor
-          ? `/api/v1/posts/feed?limit=10&cursor=${nextCursor}${genderParam}`
-          : `/api/v1/posts/feed?limit=10${genderParam}`;
+      const feedParams = new URLSearchParams({ limit: '10', tab: 'for_you' });
+      if (isLoadMore && nextCursor) feedParams.set('rankCursor', nextCursor);
+      if (genderPref && genderPref !== 'ALL') feedParams.set('gender', genderPref);
+      const url = `/api/v1/posts/feed?${feedParams.toString()}`;
 
       const getFallbackPosts = () => {
         if (!genderPref || genderPref === 'ALL') return PREVIEW_POSTS;
@@ -709,7 +708,7 @@ export function FeedScreen({ onRequestAuth, onOpenProfile }: FeedScreenProps) {
     <div className="relative flex-1 min-h-0 flex flex-col h-full w-full select-none overflow-hidden">
       {/* Header: Creator Search & Upload Moment */}
       <div
-        className={`flex items-center gap-2 px-1 shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${
+        className={`flex items-center gap-2 px-1 shrink-0 transition-all duration-300 ease-in-out ${
           isFeedHeaderVisible
             ? 'max-h-16 opacity-100 py-1.5 mb-2'
             : 'max-h-0 opacity-0 py-0 mb-0 pointer-events-none'
@@ -736,22 +735,63 @@ export function FeedScreen({ onRequestAuth, onOpenProfile }: FeedScreenProps) {
           )}
         </div>
 
-        {/* Upload Moment Button */}
-        <button
-          onClick={() => {
-            if (!user) {
-              if (onRequestAuth) onRequestAuth();
-              else showToast('Please log in or create an account to post');
-              return;
-            }
-            setIsCreatePostOpen(true);
-          }}
-          className="h-9 sm:h-10 px-2.5 sm:px-4 rounded-2xl gradient-brand text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-rose-500/25 hover:opacity-95 active:scale-95 transition shrink-0 cursor-pointer"
-          title="Upload Moment"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span className="hidden xs:inline">Upload</span>
-        </button>
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsCreateMenuOpen((open) => !open)}
+            aria-expanded={isCreateMenuOpen}
+            aria-haspopup="menu"
+            className="h-9 sm:h-10 px-2.5 sm:px-4 rounded-2xl gradient-brand text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-rose-500/25 hover:opacity-95 active:scale-95 transition cursor-pointer"
+            title="Create a moment or go live"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span className="hidden xs:inline">Create</span>
+          </button>
+          {isCreateMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Create content"
+              className="absolute right-0 top-full z-50 mt-2 w-48 rounded-2xl border border-white/10 bg-[#111722] p-1.5 shadow-2xl"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsCreateMenuOpen(false);
+                  if (!user) {
+                    if (onRequestAuth) onRequestAuth();
+                    else showToast('Please log in or create an account to post');
+                    return;
+                  }
+                  setIsCreatePostOpen(true);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+              >
+                <Film className="h-4 w-4 text-rose-300" />
+                Create a moment
+              </button>
+              {onCreateLive && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsCreateMenuOpen(false);
+                    if (!user) {
+                      if (onRequestAuth) onRequestAuth();
+                      else showToast('Please log in or create an account to go live');
+                      return;
+                    }
+                    onCreateLive();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+                >
+                  <Radio className="h-4 w-4 text-rose-300" />
+                  Go live
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Notifications Button */}
         <button
@@ -782,9 +822,12 @@ export function FeedScreen({ onRequestAuth, onOpenProfile }: FeedScreenProps) {
 
       {/* Main Feed Stream */}
       <div
+        data-moments-feed-scroll
         onScroll={handleFeedScroll}
-        className="flex-1 min-h-0 overflow-y-auto space-y-3.5 pr-1 pb-4 no-scrollbar"
+        className={`flex-1 min-h-0 overflow-y-auto ${topContent ? 'space-y-1' : 'space-y-3.5'} pr-1 pb-4 no-scrollbar`}
       >
+        {topContent}
+
         {/* Gender Dating Preference Feed Indicator */}
         {user?.preferences?.interestedInGenders && user.preferences.interestedInGenders !== 'ALL' && (
           <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500/10 via-pink-500/10 to-purple-500/10 border border-rose-500/20 text-[11px] text-rose-300">
@@ -861,7 +904,8 @@ export function FeedScreen({ onRequestAuth, onOpenProfile }: FeedScreenProps) {
             </div>
           )
         ) : (
-          filteredPosts.map((post) => {
+          <div className="space-y-0">
+            {filteredPosts.map((post) => {
             const isSaved = savedPostIds.has(post.id);
             const isFollowing = followingAuthorIds.has(post.author.id);
             const isAuthorMe = post.author.id === user?.id;
@@ -869,7 +913,7 @@ export function FeedScreen({ onRequestAuth, onOpenProfile }: FeedScreenProps) {
             return (
               <article
                 key={post.id}
-                className="w-full rounded-[28px] glass-card border border-white/10 overflow-hidden shadow-xl"
+                className="w-full glass-card feed-moment-card overflow-hidden"
               >
                 {/* Header */}
                 <div className="p-3.5 flex items-center justify-between">
@@ -1182,7 +1226,8 @@ export function FeedScreen({ onRequestAuth, onOpenProfile }: FeedScreenProps) {
                 </div>
               </article>
             );
-          })
+            })}
+          </div>
         )}
 
         {/* Infinite Scroll Sentinel */}

@@ -14,7 +14,7 @@ interface MatchModalProps {
       userId: string;
       username: string;
       displayName: string;
-      avatarUrl?: string | null;
+      photos?: Array<{ photoUrl: string; isPrimary?: boolean; orderIndex?: number }>;
     };
   } | null;
   onStartConversation?: (partnerId: string) => void;
@@ -31,12 +31,14 @@ export function MatchModal({
   if (!isOpen || !matchData || !matchData.partner) return null;
 
   const partner = matchData.partner;
-  const userAvatar =
-    user?.profile?.avatarUrl ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400';
-  const partnerAvatar =
-    partner.avatarUrl ||
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400';
+  const userPhoto =
+    user?.profile?.photos?.find((photo) => photo.isPrimary)?.photoUrl ||
+    user?.profile?.photos?.[0]?.photoUrl ||
+    null;
+  const partnerPhoto =
+    partner.photos?.find((photo) => photo.isPrimary)?.photoUrl ||
+    partner.photos?.[0]?.photoUrl ||
+    null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
@@ -75,11 +77,17 @@ export function MatchModal({
           <div className="relative flex items-center -space-x-4">
             {/* User Avatar */}
             <div className="relative w-24 h-24 rounded-full overflow-hidden border-4 border-[#0B0E14] shadow-2xl">
-              <img
-                src={userAvatar}
-                alt={user?.profile?.displayName || 'You'}
-                className="w-full h-full object-cover"
-              />
+              {userPhoto ? (
+                <img
+                  src={userPhoto}
+                  alt={user?.profile?.displayName || 'You'}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-slate-800 text-2xl font-bold text-slate-300">
+                  {user?.profile?.displayName?.charAt(0).toUpperCase() || 'Y'}
+                </div>
+              )}
             </div>
 
             {/* Glowing Intersecting Heart Badge */}
@@ -89,11 +97,13 @@ export function MatchModal({
 
             {/* Partner Avatar */}
             <div className="relative w-24 h-24 rounded-full overflow-hidden border-4 border-[#0B0E14] shadow-2xl">
-              <img
-                src={partnerAvatar}
-                alt={partner.displayName}
-                className="w-full h-full object-cover"
-              />
+              {partnerPhoto ? (
+                <img src={partnerPhoto} alt={partner.displayName} className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-slate-800 text-2xl font-bold text-slate-300">
+                  {partner.displayName.charAt(0).toUpperCase()}
+                </div>
+              )}
             </div>
           </div>
         </div>
