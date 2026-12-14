@@ -327,6 +327,7 @@ export default function Home() {
   ];
 
   return (
+    <>
     <div className="h-[100dvh] max-h-[100dvh] w-full bg-[#07090E] text-slate-100 flex flex-col justify-start lg:justify-center p-0 lg:p-3 xl:p-4 relative overflow-hidden ambient-mesh select-none">
       {/* Background Ambient Glow */}
       <div className="fixed inset-0 pointer-events-none gradient-glow opacity-80" />
@@ -891,62 +892,6 @@ export default function Home() {
             )}
           </main>
 
-          {/* MOBILE FLOATING GLASS BOTTOM NAVIGATION DOCK (< lg only) */}
-          {!(activeTab === 'messages' && isChatActive) && (
-            <nav className="absolute inset-x-0 bottom-0 lg:hidden pt-2 pb-safe px-1 border-t border-white/[0.08] flex items-center justify-around text-slate-400 z-30 bg-[#0C101A]/95 backdrop-blur-2xl">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                const label =
-                  item.id === 'discover'
-                    ? 'Discover'
-                    : item.id === 'feed'
-                    ? 'Feed'
-                    : item.id === 'messages'
-                    ? 'Chats'
-                    : item.id === 'dates'
-                    ? 'Dates'
-                    : item.id === 'wallet'
-                    ? 'Wallet'
-                    : 'Profile';
-
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => setActiveTab(item.id)}
-                    className={`relative flex-1 flex flex-col items-center justify-center py-1 gap-1 transition-all cursor-pointer active:scale-95 ${
-                      isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <div className="relative">
-                      <Icon
-                        className={`w-5 h-5 transition-transform duration-200 ${
-                          isActive
-                            ? 'text-rose-400 fill-rose-500/20 scale-110 drop-shadow-[0_0_8px_rgba(244,63,94,0.6)]'
-                            : 'text-slate-400'
-                        }`}
-                      />
-                      {item.badge && (
-                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-[8px] font-black text-white flex items-center justify-center leading-none shadow-sm shadow-rose-500/50 animate-pulse border border-[#0C101A]">
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
-                    <span
-                      className={`text-[10px] tracking-tight ${
-                        isActive ? 'font-bold text-rose-400' : 'font-medium'
-                      }`}
-                    >
-                      {label}
-                    </span>
-                    {isActive && (
-                      <span className="w-1 h-1 rounded-full bg-rose-500 absolute -bottom-0.5 shadow-[0_0_6px_rgba(244,63,94,0.9)]" />
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
         </div>
 
         {/* ======================================================== */}
@@ -1149,5 +1094,61 @@ export default function Home() {
         )}
       </div>
     </div>
+    {!(activeTab === 'messages' && isChatActive) && (
+      <nav className="fixed inset-x-0 bottom-0 lg:hidden pt-2 pb-safe px-1 border-t border-white/[0.08] flex items-center justify-around text-slate-400 z-30 bg-[#0C101A]/95 backdrop-blur-2xl">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          const label =
+            item.id === 'discover'
+              ? 'Discover'
+              : item.id === 'feed'
+              ? 'Feed'
+              : item.id === 'messages'
+              ? 'Chats'
+              : item.id === 'dates'
+              ? 'Dates'
+              : item.id === 'wallet'
+              ? 'Wallet'
+              : 'Profile';
+
+          return (
+            <button
+              key={item.id}
+              onClick={() => setActiveTab(item.id)}
+              className={`relative flex-1 flex flex-col items-center justify-center py-1 gap-1 transition-all cursor-pointer active:scale-95 ${
+                isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <div className="relative">
+                <Icon
+                  className={`w-5 h-5 transition-transform duration-200 ${
+                    isActive
+                      ? 'text-rose-400 fill-rose-500/20 scale-110 drop-shadow-[0_0_8px_rgba(244,63,94,0.6)]'
+                      : 'text-slate-400'
+                  }`}
+                />
+                {item.badge && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-[8px] font-black text-white flex items-center justify-center leading-none shadow-sm shadow-rose-500/50 animate-pulse border border-[#0C101A]">
+                    {item.badge}
+                  </span>
+                )}
+              </div>
+              <span
+                className={`text-[10px] tracking-tight ${
+                  isActive ? 'font-bold text-rose-400' : 'font-medium'
+                }`}
+              >
+                {label}
+              </span>
+              {isActive && (
+                <span className="w-1 h-1 rounded-full bg-rose-500 absolute -bottom-0.5 shadow-[0_0_6px_rgba(244,63,94,0.9)]" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+    )}
+    </>
   );
 }
