@@ -2,6 +2,7 @@
 
 import React, { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Loader2, Smartphone } from 'lucide-react';
+import Image from 'next/image';
 import { useAuth } from '@/context/AuthContext';
 import type { LiveEventSummary } from './LiveEventsScreen';
 
@@ -19,7 +20,7 @@ interface TicketPaymentStatus {
   message?: string;
 }
 
-type PaymentMethod = 'manual' | 'stk';
+type PaymentMethod = 'manual' | 'qr' | 'stk';
 
 export function LiveEventTicketPrompt({
   event,
@@ -34,6 +35,8 @@ export function LiveEventTicketPrompt({
   const [checkoutRequestId, setCheckoutRequestId] = useState<string | null>(null);
   const [manualPaymentReference, setManualPaymentReference] = useState<string | null>(null);
   const [paybillNumber, setPaybillNumber] = useState<string | null>(null);
+  const [paymentQrCode, setPaymentQrCode] = useState<string | null>(null);
+  const [qrCodeError, setQrCodeError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentPending, setPaymentPending] = useState(false);
   const [ticketPurchased, setTicketPurchased] = useState(false);
@@ -139,11 +142,13 @@ export function LiveEventTicketPrompt({
     setIsSubmitting(true);
     setError(null);
     setStatusMessage(null);
+    setPaymentQrCode(null);
+    setQrCodeError(null);
     try {
       const token = localStorage.getItem('auth_token');
-      const manual = paymentMethod === 'manual';
+      const usesPaybill = paymentMethod !== 'stk';
       const response = await fetch(
-        `/api/v1/live-events/${event.id}/${manual ? 'ticket-c2b' : 'ticket-mpesa'}`,
+        `/api/v1/live-events/${event.id}/${usesPaybill ? 'ticket-c2b' : 'ticket-mpesa'}`,
         {
           method: 'POST',
           credentials: 'include',
@@ -151,7 +156,9 @@ export function LiveEventTicketPrompt({
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          ...(manual ? {} : { body: JSON.stringify({ phone }) }),
+          body: JSON.stringify(
+            usesPaybill ? { includeQrCode: paymentMethod === 'qr' } : { phone }
+          ),
         }
       );
       const result = await response.json();
@@ -165,13 +172,21 @@ export function LiveEventTicketPrompt({
         return;
       }
 
-      if (manual) {
+      if (usesPaybill) {
         if (!result.data.paymentReference || !result.data.paybillNumber) {
           throw new Error('Manual M-PESA payment details are unavailable right now.');
         }
         setManualPaymentReference(result.data.paymentReference);
         setPaybillNumber(String(result.data.paybillNumber));
-        setStatusMessage('Pay using the account number below. We will confirm your ticket automatically.');
+        const qrCode = typeof result.data.qrCode === 'string' ? result.data.qrCode : null;
+        const qrError = typeof result.data.qrCodeError === 'string' ? result.data.qrCodeError : null;
+        setPaymentQrCode(qrCode);
+        setQrCodeError(qrError);
+        setStatusMessage(
+          paymentMethod === 'qr' && qrCode
+            ? 'Scan this QR code with M-PESA, then confirm the payment.'
+            : 'Pay using the Paybill and account number below. We will confirm your ticket automatically.'
+        );
       } else {
         if (!result.data.isLive || !result.data.checkoutRequestId) {
           throw new Error('M-PESA is unavailable right now. Please try again later.');
@@ -232,6 +247,23 @@ export function LiveEventTicketPrompt({
                 <dt className="text-amber-100/70">Account number</dt>
                 <dd className="font-mono font-bold tracking-wider text-white">{manualPaymentReference}</dd>
               </div>
+              {paymentQrCode && (
+                <div className="flex justify-center rounded-xl bg-white p-2">
+                  <Image
+                    src={`data:image/png;base64,${paymentQrCode}`}
+                    alt="M-PESA Paybill QR code"
+                    width={192}
+                    height={192}
+                    unoptimized
+                    className="h-48 w-48"
+                  />
+                </div>
+              )}
+              {qrCodeError && (
+                <p role="alert" className="text-amber-200">
+                  {qrCodeError} You can still pay using the Paybill and account number above.
+                </p>
+              )}
               <p className="text-amber-100/70">
                 Pay KES {event.ticketPriceKes.toLocaleString()} using M-PESA Pay Bill. Your ticket activates after Safaricom confirms the payment.
               </p>
@@ -241,7 +273,7 @@ export function LiveEventTicketPrompt({
       ) : (
         <>
           <div className="mt-4 flex rounded-xl border border-white/10 bg-black/20 p-1" role="group" aria-label="M-PESA payment method">
-            {(['manual', 'stk'] as const).map((method) => (
+            {(['manual', 'qr', 'stk'] as const).map((method) => (
               <button
                 key={method}
                 type="button"
@@ -253,14 +285,17 @@ export function LiveEventTicketPrompt({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                {method === 'manual' ? 'Pay manually' : 'STK prompt'}
+                {method === 'manual' ? 'Paybill' : method === 'qr' ? 'Scan QR' : 'STK prompt'}
               </button>
             ))}
           </div>
           <form onSubmit={(formEvent) => void startPayment(formEvent)} className="mt-3 space-y-3">
-            {paymentMethod === 'manual' ? (
+            {paymentMethod !== 'stk' ? (
               <p className="text-xs leading-relaxed text-slate-400">
-                Get a unique account number, then pay the exact ticket amount using M-PESA Pay Bill. Your ticket activates after confirmation.
+                {paymentMethod === 'qr'
+                  ? 'Generate a Paybill QR code with the ticket amount and account number already filled in.'
+                  : 'Get a unique account number, then pay the exact ticket amount using M-PESA Pay Bill.'}{' '}
+                Your ticket activates after confirmation.
               </p>
             ) : (
               <label className="block space-y-1.5">
@@ -284,8 +319,10 @@ export function LiveEventTicketPrompt({
             >
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {paymentMethod === 'manual'
-                ? `Get Paybill account number · KES ${event.ticketPriceKes.toLocaleString()}`
-                : `Pay KES ${event.ticketPriceKes.toLocaleString()} with STK`}
+                ? `Get Paybill details · KES ${event.ticketPriceKes.toLocaleString()}`
+                : paymentMethod === 'qr'
+                  ? `Generate QR code · KES ${event.ticketPriceKes.toLocaleString()}`
+                  : `Pay KES ${event.ticketPriceKes.toLocaleString()} with STK`}
             </button>
           </form>
         </>
